@@ -9,6 +9,7 @@ import type { RepairToolContext } from './tools.js';
 interface RepairProviderDispatchOptions {
   failure: AgentFailureDocument;
   fetchImpl?: typeof fetch;
+  gatewayBaseUrl?: string;
   inputs: ActionInputs;
   maxToolRounds?: number;
   provider: RepairProvider;
@@ -84,6 +85,7 @@ export function runRepairProviderTurn(options: RepairProviderDispatchOptions): P
       apiKey,
       failure: options.failure,
       fetchImpl: options.fetchImpl,
+      gatewayBaseUrl: options.gatewayBaseUrl,
       maxToolRounds: options.maxToolRounds,
       model,
       repairContext: options.repairContext,

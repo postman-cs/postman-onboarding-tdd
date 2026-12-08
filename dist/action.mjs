@@ -107419,6 +107419,85 @@ var HttpError = class _HttpError extends Error {
   }
 };
 
+// node_modules/@postman-cs/automation-core/dist/http/endpoints.js
+var PROD_US_ENDPOINTS = Object.freeze({
+  apiBaseUrl: "https://api.getpostman.com",
+  iapubBaseUrl: "https://iapub.postman.co",
+  bifrostBaseUrl: "https://bifrost-premium-https-v4.gw.postman.com",
+  fallbackBaseUrl: "https://go.postman.co/_api",
+  gatewayBaseUrl: "https://gateway.postman.com",
+  webBaseUrl: "https://go.postman.co",
+  observabilityBaseUrl: "https://api.observability.postman.com",
+  observabilityEnv: "production",
+  cliInstallUrl: "https://dl-cli.pstmn.io/install/unix.sh",
+  cliWindowsInstallUrl: "https://dl-cli.pstmn.io/install/win64.ps1",
+  appVersionBaseUrl: "https://dl.pstmn.io"
+});
+var PROD_EU_ENDPOINTS = Object.freeze({
+  apiBaseUrl: "https://api.eu.postman.com",
+  iapubBaseUrl: "https://iapub.eu.postman.co",
+  bifrostBaseUrl: "https://bifrost-premium-https.gw.eu.postman.com",
+  fallbackBaseUrl: "https://go.eu.postman.co/_api",
+  gatewayBaseUrl: "https://gateway.eu.postman.com",
+  webBaseUrl: "https://go.eu.postman.co",
+  observabilityBaseUrl: "https://api.observability.eu.postman.com",
+  observabilityEnv: "production",
+  cliInstallUrl: "https://dl-cli.pstmn.io/install/unix.sh",
+  cliWindowsInstallUrl: "https://dl-cli.pstmn.io/install/win64.ps1",
+  appVersionBaseUrl: "https://dl.pstmn.io"
+});
+var BETA_US_ENDPOINTS = Object.freeze({
+  apiBaseUrl: "https://api.getpostman-beta.com",
+  iapubBaseUrl: "https://iapub.postman.co",
+  bifrostBaseUrl: "https://bifrost-https-v4.gw.postman-beta.com",
+  fallbackBaseUrl: "https://go.postman-beta.co/_api",
+  gatewayBaseUrl: "https://gateway.postman-beta.com",
+  webBaseUrl: "https://go.postman-beta.co",
+  observabilityBaseUrl: "https://api.observability.postman-beta.com",
+  observabilityEnv: "beta",
+  cliInstallUrl: "https://dl-cli.pstmn-beta.io/install/unix.sh",
+  cliWindowsInstallUrl: "https://dl-cli.pstmn-beta.io/install/win64.ps1",
+  appVersionBaseUrl: "https://dl.pstmn.io"
+});
+var POSTMAN_ENDPOINTS = Object.freeze({
+  prod: Object.freeze({
+    us: PROD_US_ENDPOINTS,
+    eu: PROD_EU_ENDPOINTS
+  }),
+  beta: Object.freeze({
+    us: BETA_US_ENDPOINTS
+  })
+});
+function parsePostmanRegion(value) {
+  const normalized = String(value || "us").trim().toLowerCase();
+  if (normalized === "us" || normalized === "eu") {
+    return normalized;
+  }
+  throw new Error(`Unsupported postman-region "${toOneLine(String(value ?? ""))}". Supported values: us, eu`);
+}
+function parsePostmanStack(value) {
+  const normalized = String(value || "prod").trim().toLowerCase();
+  if (normalized === "prod" || normalized === "beta") {
+    return normalized;
+  }
+  throw new Error(`Unsupported postman-stack "${toOneLine(String(value ?? ""))}". Supported values: prod, beta`);
+}
+function resolvePostmanEndpoints(stack = "prod", region = "us") {
+  const normalizedStack = parsePostmanStack(stack);
+  const normalizedRegion = parsePostmanRegion(region);
+  if (normalizedStack === "beta" && normalizedRegion !== "us") {
+    throw new Error("postman-region=eu is only supported with postman-stack=prod");
+  }
+  const entry = normalizedStack === "beta" ? POSTMAN_ENDPOINTS.beta.us : POSTMAN_ENDPOINTS.prod[normalizedRegion];
+  return { ...entry };
+}
+function resolvePostmanCliInstallUrl(profile, platform2 = process.platform) {
+  return platform2 === "win32" ? profile.cliWindowsInstallUrl || profile.cliInstallUrl : profile.cliInstallUrl;
+}
+
+// node_modules/@postman-cs/automation-core/dist/http/gateway-client.js
+var DEFAULT_POSTMAN_BIFROST_BASE_URL = POSTMAN_ENDPOINTS.prod.us.bifrostBaseUrl;
+
 // src/index.ts
 import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync7 } from "node:fs";
 import { join as join11 } from "node:path";
@@ -109776,43 +109855,13 @@ async function runTddCollection(collectionId, baseUrl2, mask, options = {}) {
 }
 
 // src/postman/base-urls.ts
-var POSTMAN_ENDPOINT_PROFILES = {
-  prod: {
-    apiBaseUrl: "https://api.getpostman.com",
-    cliInstallUrl: "https://dl-cli.pstmn.io/install/unix.sh",
-    cliWindowsInstallUrl: "https://dl-cli.pstmn.io/install/win64.ps1"
-  },
-  beta: {
-    apiBaseUrl: "https://api.getpostman-beta.com",
-    cliInstallUrl: "https://dl-cli.pstmn-beta.io/install/unix.sh",
-    cliWindowsInstallUrl: "https://dl-cli.pstmn-beta.io/install/win64.ps1"
-  }
-};
-function resolvePostmanCliInstallUrl(profile, platform2 = process.platform) {
-  return platform2 === "win32" ? profile.cliWindowsInstallUrl || profile.cliInstallUrl : profile.cliInstallUrl;
-}
-function parsePostmanRegion(value) {
-  const normalized = String(value || "us").trim().toLowerCase();
-  if (normalized === "us" || normalized === "eu") {
-    return normalized;
-  }
-  throw new Error(`Unsupported postman-region "${value}". Supported values: us, eu`);
-}
-function parsePostmanStack(value) {
-  const normalized = String(value || "prod").trim().toLowerCase();
-  if (normalized === "prod" || normalized === "beta") {
-    return normalized;
-  }
-  throw new Error(`Unsupported postman-stack "${value}". Supported values: prod, beta`);
-}
 function resolvePostmanEndpointProfile(stack, region) {
-  if (stack === "beta" && region !== "us") {
-    throw new Error("postman-region=eu is only supported with postman-stack=prod");
-  }
-  const profile = POSTMAN_ENDPOINT_PROFILES[stack];
+  const endpoints = resolvePostmanEndpoints(stack, region);
   return {
-    ...profile,
-    apiBaseUrl: region === "eu" ? "https://api.eu.postman.com" : profile.apiBaseUrl
+    apiBaseUrl: endpoints.apiBaseUrl,
+    gatewayBaseUrl: endpoints.gatewayBaseUrl,
+    cliInstallUrl: endpoints.cliInstallUrl,
+    cliWindowsInstallUrl: endpoints.cliWindowsInstallUrl
   };
 }
 
@@ -110742,13 +110791,13 @@ function extractText2(response) {
 }
 
 // src/repair/postman-agent-mode-provider.ts
-var POSTMAN_AGENT_MODE_GATEWAY_URL = "https://gateway.postman.com/chat";
 var POSTMAN_AGENT_MODE_SERVICE = "agent-mode-service";
 var POSTMAN_AGENT_MODE_PRODUCT = "workspace_localmode_v12";
 var POSTMAN_TDD_TOOL_SERVER = "Postman TDD Repair";
 var POSTMAN_AGENT_MODE_MAX_PROMPT_CHARS = 9e3;
 async function runPostmanAgentModeRepairTurn(options) {
   info(`[postman-tdd] Postman Agent Mode repair turn: model=${options.model}, failurePhase=${options.failure.phase}, failures=${options.failure.failures.length}.`);
+  const gatewayBaseUrl = (options.gatewayBaseUrl || POSTMAN_ENDPOINTS.prod.us.gatewayBaseUrl).replace(/\/+$/, "");
   const tools = createPostmanAgentModeTools(options.repairContext);
   const state3 = {};
   let body2 = createUserQueryBody({
@@ -110765,6 +110814,7 @@ async function runPostmanAgentModeRepairTurn(options) {
       apiKey: options.apiKey,
       body: body2,
       fetchImpl: options.fetchImpl,
+      gatewayBaseUrl,
       secretMasker: options.secretMasker
     });
     state3.conversationId = turn.conversationId || state3.conversationId;
@@ -110842,7 +110892,7 @@ async function sendAgentModeTurn(options) {
     throw new Error("Postman Agent Mode request body is required.");
   }
   const fetchImpl = options.fetchImpl || fetch;
-  const response = await fetchImpl(POSTMAN_AGENT_MODE_GATEWAY_URL, {
+  const response = await fetchImpl(`${options.gatewayBaseUrl}/chat`, {
     method: "POST",
     headers: {
       accept: "*/*",
@@ -111143,6 +111193,7 @@ function runRepairProviderTurn(options) {
       apiKey,
       failure: options.failure,
       fetchImpl: options.fetchImpl,
+      gatewayBaseUrl: options.gatewayBaseUrl,
       maxToolRounds: options.maxToolRounds,
       model,
       repairContext: options.repairContext,
@@ -111346,6 +111397,7 @@ async function runRepairMode(options) {
     info(`[postman-tdd] Repair attempt ${attemptNumber}/${maxAttempts}: asking provider for an implementation-only patch.`);
     const repair = await runRepairProviderTurn({
       failure: currentFailure,
+      gatewayBaseUrl: options.endpointProfile.gatewayBaseUrl,
       inputs: {
         ...options.inputs,
         repairModel,
@@ -111539,6 +111591,7 @@ async function runRepairMode(options) {
     info(`[postman-tdd] Escalation rung: one extra turn with model=${escalationModel} (attempt ${escalationAttemptNumber}).`);
     const escalationRepair = await runRepairProviderTurn({
       failure: currentFailure,
+      gatewayBaseUrl: options.endpointProfile.gatewayBaseUrl,
       inputs: {
         ...options.inputs,
         repairModel: escalationModel,

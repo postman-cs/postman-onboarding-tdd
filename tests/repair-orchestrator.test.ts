@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type GitHubPrClient, type PullRequestDetails } from '../src/github/pr-comment.js';
+import { resolvePostmanEndpointProfile } from '../src/postman/base-urls.js';
 import { runRepairMode } from '../src/repair/orchestrator.js';
 import { signRepairCheckpoint } from '../src/repair/checkpoint.js';
 import type { ActionInputs, AgentFailureDocument, RepairCheckpointPayload, SignedRepairCheckpoint } from '../src/types.js';
@@ -198,6 +199,7 @@ tdd:
     await runRepairMode({
       endpointProfile: {
         apiBaseUrl: 'https://api.getpostman.com',
+        gatewayBaseUrl: 'https://gateway.postman.com',
         cliInstallUrl: 'https://dl-cli.pstmn.io/install/unix.sh'
       },
       github,
@@ -295,6 +297,7 @@ tdd:
     await expect(runRepairMode({
       endpointProfile: {
         apiBaseUrl: 'https://api.getpostman.com',
+        gatewayBaseUrl: 'https://gateway.postman.com',
         cliInstallUrl: 'https://dl-cli.pstmn.io/install/unix.sh'
       },
       github: {} as never,
@@ -317,6 +320,7 @@ tdd:
     await expect(runRepairMode({
       endpointProfile: {
         apiBaseUrl: 'https://api.getpostman.com',
+        gatewayBaseUrl: 'https://gateway.postman.com',
         cliInstallUrl: 'https://dl-cli.pstmn.io/install/unix.sh'
       },
       github: {} as never,
@@ -342,6 +346,7 @@ tdd:
     await expect(runRepairMode({
       endpointProfile: {
         apiBaseUrl: 'https://api.getpostman.com',
+        gatewayBaseUrl: 'https://gateway.postman.com',
         cliInstallUrl: 'https://dl-cli.pstmn.io/install/unix.sh'
       },
       github: {} as never,
@@ -367,6 +372,7 @@ tdd:
     await expect(runRepairMode({
       endpointProfile: {
         apiBaseUrl: 'https://api.getpostman.com',
+        gatewayBaseUrl: 'https://gateway.postman.com',
         cliInstallUrl: 'https://dl-cli.pstmn.io/install/unix.sh'
       },
       github: {} as never,
@@ -392,6 +398,7 @@ tdd:
     await expect(runRepairMode({
       endpointProfile: {
         apiBaseUrl: 'https://api.getpostman.com',
+        gatewayBaseUrl: 'https://gateway.postman.com',
         cliInstallUrl: 'https://dl-cli.pstmn.io/install/unix.sh'
       },
       github: {} as never,
@@ -417,6 +424,7 @@ tdd:
     await expect(runRepairMode({
       endpointProfile: {
         apiBaseUrl: 'https://api.getpostman.com',
+        gatewayBaseUrl: 'https://gateway.postman.com',
         cliInstallUrl: 'https://dl-cli.pstmn.io/install/unix.sh'
       },
       github: {} as never,
@@ -536,6 +544,7 @@ tdd:
     await runRepairMode({
       endpointProfile: {
         apiBaseUrl: 'https://api.getpostman.com',
+        gatewayBaseUrl: 'https://gateway.postman.com',
         cliInstallUrl: 'https://dl-cli.pstmn.io/install/unix.sh'
       },
       github,
@@ -710,6 +719,7 @@ tdd:
     await runRepairMode({
       endpointProfile: {
         apiBaseUrl: 'https://api.getpostman.com',
+        gatewayBaseUrl: 'https://gateway.postman.com',
         cliInstallUrl: 'https://dl-cli.pstmn.io/install/unix.sh'
       },
       github,
@@ -905,5 +915,61 @@ tdd:
 
     expect(providerCalls).toBe(4);
     expect(blockedReason).toBeUndefined();
+  });
+
+  it('threads endpointProfile.gatewayBaseUrl into both initial and escalation repair provider dispatches', async () => {
+    const euProfile = resolvePostmanEndpointProfile('prod', 'eu');
+    const github = {
+      findStickyComment: async () => ({ body: failureBody(), id: 1 }),
+      findRepairSummary: async () => undefined,
+      getPullRequest: async () => ({
+        baseRepository: 'postman-cs/pavan-test-TDD',
+        headBranch: 'repair-branch',
+        headRepository: 'postman-cs/pavan-test-TDD',
+        headSha: 'head-sha',
+        isFork: false,
+        labels: [],
+        number: 123
+      }),
+      upsertRepairComment: async () => 1
+    } as unknown as GitHubPrClient;
+
+    await runRepairMode({
+      endpointProfile: euProfile,
+      github,
+      inputs: {
+        committerEmail: 'support@postman.com',
+        committerName: 'Postman',
+        configWriteMode: 'none',
+        githubToken: 'github-token',
+        mode: 'repair',
+        onboardingConfigPath: '.postman-template/onboarding.yml',
+        openaiApiKey: 'openai-token',
+        postmanApiKey: 'postman-token',
+        postmanRegion: 'eu',
+        postmanStack: 'prod',
+        repairCommitMessage: 'Postman TDD repair',
+        repairMaxAttempts: 1,
+        repairMaxToolRounds: 12,
+        repairBreakerThreshold: 2,
+        repairEscalationModel: 'gpt-5.5-pro',
+        repairModel: 'gpt-5.5',
+        repairProvider: 'openai-responses'
+      },
+      mask: (value) => value,
+      postman: {} as never,
+      pr: {
+        number: 123,
+        repository: 'postman-cs/pavan-test-TDD'
+      }
+    });
+
+    expect(repairMocks.runRepairProviderTurn).toHaveBeenCalledTimes(2);
+    expect(repairMocks.runRepairProviderTurn.mock.calls[0]?.[0]?.gatewayBaseUrl).toBe(
+      'https://gateway.eu.postman.com'
+    );
+    expect(repairMocks.runRepairProviderTurn.mock.calls[1]?.[0]?.gatewayBaseUrl).toBe(
+      'https://gateway.eu.postman.com'
+    );
   });
 });

@@ -1,9 +1,8 @@
 import * as core from '@actions/core';
+import { POSTMAN_ENDPOINTS } from '@postman-cs/automation-core';
 
 import { buildRepairPrompt, isRecord, logToolResult, type RepairProviderOptions, type RepairProviderResult } from './provider-common.js';
 import { createRepairTools, executeRepairTool, type RepairToolResult } from './tools.js';
-
-const POSTMAN_AGENT_MODE_GATEWAY_URL = 'https://gateway.postman.com/chat';
 const POSTMAN_AGENT_MODE_SERVICE = 'agent-mode-service';
 const POSTMAN_AGENT_MODE_PRODUCT = 'workspace_localmode_v12';
 const POSTMAN_TDD_TOOL_SERVER = 'Postman TDD Repair';
@@ -43,11 +42,14 @@ interface AgentModeTurnResult {
   toolCalls: AgentModeToolCall[];
 }
 
-export type PostmanAgentModeRepairOptions = RepairProviderOptions;
+export interface PostmanAgentModeRepairOptions extends RepairProviderOptions {
+  gatewayBaseUrl?: string;
+}
 export type PostmanAgentModeRepairResult = RepairProviderResult;
 
 export async function runPostmanAgentModeRepairTurn(options: PostmanAgentModeRepairOptions): Promise<PostmanAgentModeRepairResult> {
   core.info(`[postman-tdd] Postman Agent Mode repair turn: model=${options.model}, failurePhase=${options.failure.phase}, failures=${options.failure.failures.length}.`);
+  const gatewayBaseUrl = (options.gatewayBaseUrl || POSTMAN_ENDPOINTS.prod.us.gatewayBaseUrl).replace(/\/+$/, '');
   const tools = createPostmanAgentModeTools(options.repairContext);
   const state: AgentModeTurnState = {};
   let body = createUserQueryBody({
@@ -65,6 +67,7 @@ export async function runPostmanAgentModeRepairTurn(options: PostmanAgentModeRep
       apiKey: options.apiKey,
       body,
       fetchImpl: options.fetchImpl,
+      gatewayBaseUrl,
       secretMasker: options.secretMasker
     });
 
@@ -152,13 +155,14 @@ async function sendAgentModeTurn(options: {
   apiKey: string;
   body?: JsonRecord;
   fetchImpl?: typeof fetch;
+  gatewayBaseUrl: string;
   secretMasker: (value: string) => string;
 }): Promise<AgentModeTurnResult> {
   if (!options.body) {
     throw new Error('Postman Agent Mode request body is required.');
   }
   const fetchImpl = options.fetchImpl || fetch;
-  const response = await fetchImpl(POSTMAN_AGENT_MODE_GATEWAY_URL, {
+  const response = await fetchImpl(`${options.gatewayBaseUrl}/chat`, {
     method: 'POST',
     headers: {
       accept: '*/*',
