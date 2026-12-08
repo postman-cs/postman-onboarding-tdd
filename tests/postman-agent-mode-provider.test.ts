@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { git, initGitRepo } from './helpers/git.js';
 
+import { resolvePostmanEndpointProfile } from '../src/postman/base-urls.js';
 import { runPostmanAgentModeRepairTurn } from '../src/repair/postman-agent-mode-provider.js';
 import type { AgentFailureDocument } from '../src/types.js';
 
@@ -600,5 +601,53 @@ describe('Postman Agent Mode repair provider', () => {
       message: 'I cannot find a safe implementation-only change.',
       status: 'no_change'
     });
+  });
+
+  it('routes Postman Agent Mode chat turns to the configured EU and beta gateway hosts', async () => {
+    const repoRoot = createRepo();
+    const urls: string[] = [];
+    const fetchImpl = async (url: string | URL | Request): Promise<Response> => {
+      urls.push(String(url));
+      return {
+        ok: true,
+        status: 200,
+        text: async () => sse(toolCallEvent(createToolCall('tool-finish', 'finish', {
+          message: 'Done.',
+          status: 'blocked'
+        })))
+      } as Response;
+    };
+
+    const euProfile = resolvePostmanEndpointProfile('prod', 'eu');
+    expect(euProfile.gatewayBaseUrl).toBe('https://gateway.eu.postman.com');
+    await runPostmanAgentModeRepairTurn({
+      apiKey: 'postman-access-secret',
+      failure: failure(),
+      fetchImpl,
+      gatewayBaseUrl: euProfile.gatewayBaseUrl,
+      model: 'GPT_5',
+      repairContext: repairContext(repoRoot),
+      secretMasker: (value) => value
+    });
+
+    const betaProfile = resolvePostmanEndpointProfile('beta', 'us');
+    expect(betaProfile.gatewayBaseUrl).toBe('https://gateway.postman-beta.com');
+    await runPostmanAgentModeRepairTurn({
+      apiKey: 'postman-access-secret',
+      failure: failure(),
+      fetchImpl,
+      gatewayBaseUrl: `${betaProfile.gatewayBaseUrl}/`,
+      model: 'GPT_5',
+      repairContext: repairContext(repoRoot),
+      secretMasker: (value) => value
+    });
+
+    expect(urls).toEqual([
+      'https://gateway.eu.postman.com/chat',
+      'https://gateway.postman-beta.com/chat'
+    ]);
+    expect(() => resolvePostmanEndpointProfile('beta', 'eu')).toThrow(
+      'postman-region=eu is only supported with postman-stack=prod'
+    );
   });
 });

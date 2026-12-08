@@ -279,5 +279,6 @@ export interface ActionInputs {
   workspaceTeamId?: string;
 }
 
-export type PostmanStack = 'prod' | 'beta';
-export type PostmanRegion = 'us' | 'eu';
+import type { PostmanRegion, PostmanStack } from '@postman-cs/automation-core';
+
+export type { PostmanRegion, PostmanStack };

@@ -210,6 +210,7 @@ export async function runRepairMode(options: RepairModeOptions): Promise<void> {
     core.info(`[postman-tdd] Repair attempt ${attemptNumber}/${maxAttempts}: asking provider for an implementation-only patch.`);
     const repair = await runRepairProviderTurn({
       failure: currentFailure,
+      gatewayBaseUrl: options.endpointProfile.gatewayBaseUrl,
       inputs: {
         ...options.inputs,
         repairModel,
@@ -392,6 +393,7 @@ export async function runRepairMode(options: RepairModeOptions): Promise<void> {
     core.info(`[postman-tdd] Escalation rung: one extra turn with model=${escalationModel} (attempt ${escalationAttemptNumber}).`);
     const escalationRepair = await runRepairProviderTurn({
       failure: currentFailure,
+      gatewayBaseUrl: options.endpointProfile.gatewayBaseUrl,
       inputs: {
         ...options.inputs,
         repairModel: escalationModel,
