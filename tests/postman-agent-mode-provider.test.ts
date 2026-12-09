@@ -7,7 +7,8 @@ import { git, initGitRepo } from './helpers/git.js';
 
 import { resolvePostmanEndpointProfile } from '../src/postman/base-urls.js';
 import { runPostmanAgentModeRepairTurn } from '../src/repair/postman-agent-mode-provider.js';
-import type { AgentFailureDocument } from '../src/types.js';
+import { runRepairProviderTurn } from '../src/repair/provider-dispatcher.js';
+import type { ActionInputs, AgentFailureDocument } from '../src/types.js';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -618,26 +619,31 @@ describe('Postman Agent Mode repair provider', () => {
       } as Response;
     };
 
+    const dispatchInputs = {
+      postmanAccessToken: 'postman-access-secret',
+      repairModel: 'GPT_5'
+    } as ActionInputs;
+
     const euProfile = resolvePostmanEndpointProfile('prod', 'eu');
     expect(euProfile.gatewayBaseUrl).toBe('https://gateway.eu.postman.com');
-    await runPostmanAgentModeRepairTurn({
-      apiKey: 'postman-access-secret',
+    await runRepairProviderTurn({
       failure: failure(),
       fetchImpl,
       gatewayBaseUrl: euProfile.gatewayBaseUrl,
-      model: 'GPT_5',
+      inputs: dispatchInputs,
+      provider: 'postman-agent-mode',
       repairContext: repairContext(repoRoot),
       secretMasker: (value) => value
     });
 
     const betaProfile = resolvePostmanEndpointProfile('beta', 'us');
     expect(betaProfile.gatewayBaseUrl).toBe('https://gateway.postman-beta.com');
-    await runPostmanAgentModeRepairTurn({
-      apiKey: 'postman-access-secret',
+    await runRepairProviderTurn({
       failure: failure(),
       fetchImpl,
       gatewayBaseUrl: `${betaProfile.gatewayBaseUrl}/`,
-      model: 'GPT_5',
+      inputs: dispatchInputs,
+      provider: 'postman-agent-mode',
       repairContext: repairContext(repoRoot),
       secretMasker: (value) => value
     });
